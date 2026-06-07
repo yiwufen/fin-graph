@@ -1,0 +1,36 @@
+# 环境变量（包含 API 密钥）
+.env
+
+# 数据库文件
+data/
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+*$py.class
+
+# 虚拟环境
+.venv/
+venv/
+
+# uv 本地缓存
+.uv-cache/
+.tmp/
+pytest-cache-files-*/
+tmp_pytest/
+tmp*/
+codex-pytest-temp/
+codex-pytest-review-*/
+codex_pytest_review_*/
+codex-manual-check/
+codex-manual-check-pipeline/
+
+# IDE
+.vscode/
+.idea/
+uv.lock
+.claude/settings.local.json
+
+# Frontend
+frontend/node_modules/
+frontend/dist/

@@ -1,0 +1,112 @@
+services:
+  # ====================================================================
+  # Caddy — public-facing reverse proxy with auto HTTPS
+  # ====================================================================
+  caddy:
+    image: caddy:2-alpine
+    container_name: knowledge-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - DOMAIN=${DOMAIN:-localhost}
+      - NO_PROXY=mcp,neo4j,caddy,localhost,127.0.0.1,172.18.0.0/16,172.17.0.0/16
+      - no_proxy=mcp,neo4j,caddy,localhost,127.0.0.1,172.18.0.0/16,172.17.0.0/16
+      - HTTP_PROXY=
+      - http_proxy=
+      - HTTPS_PROXY=
+      - https_proxy=
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - knowledge-net
+    depends_on:
+      - mcp
+
+  # ====================================================================
+  # MCP Server — stateless Streamable HTTP API
+  # ====================================================================
+  mcp:
+    build: .
+    container_name: knowledge-mcp
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+    networks:
+      - knowledge-net
+    depends_on:
+      neo4j:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import socket; s=socket.socket(); s.settimeout(3); s.connect(('localhost',8000)); s.close()\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ====================================================================
+  # Admin Dashboard — read-only monitoring and data browsing
+  # ====================================================================
+  admin:
+    build:
+      context: .
+      dockerfile: Dockerfile.admin
+    container_name: knowledge-admin
+    restart: unless-stopped
+    env_file: /home/deployer/knowledge/.env
+    environment:
+      - ADMIN_TOKEN=${ADMIN_TOKEN:-}
+      - JWT_SECRET=${JWT_SECRET:-}
+    volumes:
+      - /home/deployer/knowledge/data:/app/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - knowledge-net
+    depends_on:
+      - mcp
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import socket; s=socket.socket(); s.settimeout(3); s.connect(('localhost',8001)); s.close()\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ====================================================================
+  # Neo4j — graph database (internal network only, no public ports)
+  # ====================================================================
+  neo4j:
+    image: neo4j:5-community
+    container_name: knowledge-neo4j
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-test1234}
+    volumes:
+      - neo4j-data:/data
+      - neo4j-logs:/logs
+    networks:
+      - knowledge-net
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p ${NEO4J_PASSWORD:-test1234} 'RETURN 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+# ====================================================================
+# Networks
+# ====================================================================
+networks:
+  knowledge-net:
+    driver: bridge
+
+# ====================================================================
+# Volumes
+# ====================================================================
+volumes:
+  caddy-data:
+  caddy-config:
+  neo4j-data:
+  neo4j-logs:
